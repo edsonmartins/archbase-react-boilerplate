@@ -39,24 +39,26 @@ export class AppAuthenticator implements ArchbaseAuthenticator {
   }
 
   /**
-   * Envia email de reset de senha
+   * Envia o e-mail de redefinição de senha: `POST /api/v1/auth/sendResetPasswordEmail/{email}` do archbase-security.
+   * (A rota `/forgot-password` que estava aqui não existe no backend: respondia 404.)
    */
   sendResetPasswordEmail(email: string): Promise<void> {
-    return this.client.post<{ email: string }, void>(
-      '/api/v1/auth/forgot-password',
-      { email },
+    return this.client.post<Record<string, never>, void>(
+      `/api/v1/auth/sendResetPasswordEmail/${encodeURIComponent(email)}`,
+      {},
       {},
       true
     )
   }
 
   /**
-   * Reseta a senha do usuário
+   * Redefine a senha com o código recebido por e-mail: `POST /api/v1/auth/resetPassword`, corpo
+   * `{ email, passwordResetToken, newPassword }` (`PasswordResetRequest` do archbase-security).
    */
   resetPassword(email: string, passwordResetToken: string, newPassword: string): Promise<void> {
-    return this.client.post<{ email: string; token: string; newPassword: string }, void>(
-      '/api/v1/auth/reset-password',
-      { email, token: passwordResetToken, newPassword },
+    return this.client.post<{ email: string; passwordResetToken: string; newPassword: string }, void>(
+      '/api/v1/auth/resetPassword',
+      { email, passwordResetToken, newPassword },
       {},
       true
     )
@@ -163,20 +165,22 @@ export class AppAuthenticator implements ArchbaseAuthenticator {
   static readonly ENDPOINT_DE_REFRESH = '/api/v1/auth/refresh-token'
 
   /**
-   * Faz logout do usuário
+   * Encerra a sessão no servidor (`POST /api/v1/auth/logout`, que revoga os tokens). Desde o @archbase/security 4.18
+   * o `logout()` do `useArchbaseAuthenticationManager` chama este método com o token da sessão, sem esperar, antes de
+   * limpar o estado: não o chame de novo na tela.
    */
-  public async logout(): Promise<void> {
-    // O token da sessão vem do token manager do archbase. A chave `accessToken` do localStorage ninguém grava (o
-    // archbase guarda o token cifrado em outra): lido dali, o logout saía sem token (VEN-1126 do VendaX, 16/11).
-    const accessToken = tokenDaSessao()
+  public async logout(accessToken?: string): Promise<void> {
+    // Na falta do token recebido, o do token manager do archbase. A chave `accessToken` do localStorage ninguém grava
+    // (o archbase guarda o token cifrado em outra): lido dali, o logout saía sem token (VEN-1126 do VendaX, 16/11).
+    const token = accessToken ?? tokenDaSessao()
 
-    if (accessToken) {
+    if (token) {
       try {
         await this.client.post<Record<string, never>, void>(
           '/api/v1/auth/logout',
           {},
           {
-            Authorization: `Bearer ${accessToken}`,
+            Authorization: `Bearer ${token}`,
           },
           false
         )
